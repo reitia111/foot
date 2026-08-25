@@ -1348,6 +1348,9 @@ term_init(const struct config *conf, struct fdm *fdm, struct reaper *reaper,
                 .fd = -1,
             },
         },
+        .scroll = {
+            .timer_fd = -1,
+        },
         .normal = {.scroll_damage = tll_init(), .sixel_images = tll_init()},
         .alt = {.scroll_damage = tll_init(), .sixel_images = tll_init()},
         .grid = &term->normal,
@@ -1719,6 +1722,7 @@ term_shutdown(struct terminal *term)
     xassert(term->cursor_blink.fd < 0);
 
     fdm_del(term->fdm, term->selection.auto_scroll.fd);
+    fdm_del(term->fdm, term->scroll.timer_fd);
     fdm_del(term->fdm, term->render.app_sync_updates.timer_fd);
     fdm_del(term->fdm, term->render.app_id.timer_fd);
     fdm_del(term->fdm, term->render.icon.timer_fd);
@@ -1771,6 +1775,7 @@ term_shutdown(struct terminal *term)
     }
 
     term->selection.auto_scroll.fd = -1;
+    term->scroll.timer_fd = -1;
     term->render.app_sync_updates.timer_fd = -1;
     term->render.app_id.timer_fd = -1;
     term->render.icon.timer_fd = -1;
@@ -1826,6 +1831,7 @@ term_destroy(struct terminal *term)
     del_utmp_record(term->conf, term->reaper, term->ptmx);
 
     fdm_del(term->fdm, term->selection.auto_scroll.fd);
+    fdm_del(term->fdm, term->scroll.timer_fd);
     fdm_del(term->fdm, term->render.app_sync_updates.timer_fd);
     fdm_del(term->fdm, term->render.app_id.timer_fd);
     fdm_del(term->fdm, term->render.icon.timer_fd);

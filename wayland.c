@@ -213,6 +213,8 @@ seat_destroy(struct seat *seat)
         wl_data_device_release(seat->data_device);
     if (seat->pointer.shape_device != NULL)
         wp_cursor_shape_device_v1_destroy(seat->pointer.shape_device);
+    if (seat->pointer.gesture_hold != NULL)
+        zwp_pointer_gesture_hold_v1_destroy(seat->pointer.gesture_hold);
     if (seat->wl_keyboard != NULL)
         wl_keyboard_release(seat->wl_keyboard);
     if (seat->wl_pointer != NULL)
@@ -348,12 +350,24 @@ seat_handle_capabilities(void *data, struct wl_seat *wl_seat,
                 seat->pointer.shape_device = wp_cursor_shape_manager_v1_get_pointer(
                     seat->wayl->cursor_shape_manager, seat->wl_pointer);
             }
+
+            if (seat->wayl->pointer_gestures != NULL) {
+                seat->pointer.gesture_hold = zwp_pointer_gestures_v1_get_hold_gesture(
+                    seat->wayl->pointer_gestures, seat->wl_pointer);
+                zwp_pointer_gesture_hold_v1_add_listener(seat->pointer.gesture_hold,
+                    &pointer_gesture_hold_listener, seat);
+            }
         }
     } else {
         if (seat->wl_pointer != NULL) {
             if (seat->pointer.shape_device != NULL) {
                 wp_cursor_shape_device_v1_destroy(seat->pointer.shape_device);
                 seat->pointer.shape_device = NULL;
+            }
+
+            if (seat->pointer.gesture_hold != NULL) {
+                zwp_pointer_gesture_hold_v1_destroy(seat->pointer.gesture_hold);
+                seat->pointer.gesture_hold = NULL;
             }
 
             wl_pointer_release(seat->wl_pointer);
@@ -1609,6 +1623,15 @@ handle_global(void *data, struct wl_registry *registry,
     }
 #endif
 
+    else if (streq(interface, zwp_pointer_gestures_v1_interface.name)) {
+        const uint32_t required = 3;
+        if (!verify_iface_version(interface, version, required))
+            return;
+
+        wayl->pointer_gestures = wl_registry_bind(
+            wayl->registry, name, &zwp_pointer_gestures_v1_interface, required);
+    }
+
 #if defined(HAVE_XDG_TOPLEVEL_TAG)
     else if (streq(interface, xdg_toplevel_tag_manager_v1_interface.name)) {
         const uint32_t required = 1;
@@ -1891,6 +1914,9 @@ wayl_init(struct fdm *fdm, struct key_binding_manager *key_binding_manager,
         LOG_WARN("compositor does not implement the xdg-toplevel-icon protocol");
     }
 
+    if (wayl->pointer_gestures == NULL)
+        LOG_WARN("compositor does not implement the pointer gestures interface");
+
 #if defined(FOOT_IME_ENABLED) && FOOT_IME_ENABLED
     if (wayl->text_input_manager == NULL) {
         LOG_WARN("text input interface not implemented by compositor; "
@@ -1984,6 +2010,8 @@ wayl_destroy(struct wayland *wayl)
         xdg_system_bell_v1_destroy(wayl->system_bell);
     if (wayl->toplevel_icon_manager != NULL)
         xdg_toplevel_icon_manager_v1_destroy(wayl->toplevel_icon_manager);
+    if (wayl->pointer_gestures != NULL)
+        zwp_pointer_gestures_v1_destroy(wayl->pointer_gestures);
     if (wayl->single_pixel_manager != NULL)
         wp_single_pixel_buffer_manager_v1_destroy(wayl->single_pixel_manager);
     if (wayl->fractional_scale_manager != NULL)

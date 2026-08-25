@@ -28,6 +28,7 @@
 
 extern const struct wl_keyboard_listener keyboard_listener;
 extern const struct wl_pointer_listener pointer_listener;
+extern const struct zwp_pointer_gesture_hold_v1_listener pointer_gesture_hold_listener;
 extern const struct wl_touch_listener touch_listener;
 
 void input_repeat(struct seat *seat, uint32_t key);
@@ -40,3 +41,5 @@ void get_current_modifiers(const struct seat *seat,
 enum cursor_shape xcursor_for_csd_border(struct terminal *term, int x, int y);
 void mouse_coord_pixel_to_cell(struct seat *seat, const struct terminal *term,
                                int x, int y);
+
+void inertial_scroll_stop(struct terminal *term);

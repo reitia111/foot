@@ -190,6 +190,7 @@ wl_proto_xml = [
   wayland_protocols_datadir / 'staging/xdg-toplevel-icon/xdg-toplevel-icon-v1.xml',
   wayland_protocols_datadir / 'staging/xdg-system-bell/xdg-system-bell-v1.xml',
   wayland_protocols_datadir / 'staging/color-management/color-management-v1.xml',
+  wayland_protocols_datadir / 'unstable/pointer-gestures/pointer-gestures-unstable-v1.xml',
 ]
 
 if (wayland_protocols.version().version_compare('>=1.43'))

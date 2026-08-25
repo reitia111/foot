@@ -1293,6 +1293,9 @@ parse_section_scrollback(struct context *ctx)
     else if (streq(key, "multiplier"))
         return value_to_float(ctx, &conf->scrollback.multiplier);
 
+    else if (streq(key, "deceleration"))
+        return value_to_float(ctx, &conf->scrollback.deceleration);
+
     else {
         LOG_CONTEXTUAL_ERR("not a valid option: %s", key);
         return false;
@@ -3575,6 +3578,7 @@ config_load(struct config *conf, const char *conf_path,
                 .text = xc32dup(U""),
             },
             .multiplier = 3.,
+            .deceleration = 0.005,
         },
         .colors_dark = {
             .fg = default_foreground,

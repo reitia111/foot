@@ -847,6 +847,12 @@ xdgtoken=95ebdfe56e4f47ddb5bba9d7dc3a2c35
 	Amount to multiply mouse scrolling with. It is a decimal number,
 	i.e. fractions are allowed. Default: _3.0_.
 
+*deceleration*
+	Rate of velocity decrease for inertial scrolling.
+	Inertial scrolling only applies to touchpads and touchscreens.
+
+	Unit: pixel per square millisecond. Default: _0.005_.
+
 *indicator-position*
 	Configures the style of the scrollback position indicator. One of
 	*none*, *fixed* or *relative*. *none* disables the indicator

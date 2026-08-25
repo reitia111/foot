@@ -1854,6 +1854,8 @@ keyboard_key(void *data, struct wl_keyboard *wl_keyboard, uint32_t serial,
              uint32_t time, uint32_t key, uint32_t state)
 {
     struct seat *seat = data;
+
+    inertial_scroll_stop(seat->kbd_focus);
     key_press_release(seat, seat->kbd_focus, serial, key + 8, state);
 }
 
@@ -3244,6 +3246,7 @@ wl_pointer_button(void *data, struct wl_pointer *wl_pointer,
         break;
 
     case TERM_SURF_GRID: {
+        inertial_scroll_stop(term);
         search_cancel(term);
         urls_reset(term);
 
@@ -3373,6 +3376,103 @@ mouse_scroll_multiplier(const struct terminal *term, const struct seat *seat)
         : 1.0;
 }
 
+void
+inertial_scroll_stop(struct terminal *term)
+{
+    term->scroll.velocity = 0.;
+}
+
+static void
+inertial_scroll_update(int timer_fd, int cell_px, double velocity)
+{
+    double millis = cell_px / fabs(velocity);
+    /*
+     * If it'd take too long to scroll another cell, don't.
+     * Otherwise it may catch the user by surprise.
+     */
+    if (millis > 500.)
+        millis = 0.;
+
+    const struct itimerspec t = {
+        .it_value = {.tv_nsec = millis * 1000000},
+    };
+    timerfd_settime(timer_fd, 0, &t, NULL);
+}
+
+static bool
+fdm_inertial_scroll(struct fdm *fdm, int fd, int events, void *data)
+{
+    if (events & EPOLLHUP)
+        return false;
+
+    struct seat *seat = data;
+
+    struct terminal *term = seat->mouse_focus;
+    if (term == NULL)
+        goto stop;
+
+    double velocity = term->scroll.velocity;
+    if (velocity == 0.)
+        goto stop;
+
+    double deceleration = term->conf->scrollback.deceleration;
+    deceleration *= term->cell_height / velocity;
+    if (fabs(deceleration) > fabs(velocity))
+        goto stop;
+
+    mouse_scroll(seat, velocity < 0. ? -1 : 1, WL_POINTER_AXIS_VERTICAL_SCROLL);
+
+    term->scroll.velocity = velocity - deceleration;
+    inertial_scroll_update(fd, term->cell_height, term->scroll.velocity);
+    return true;
+
+stop:
+    timerfd_settime(fd, 0, &(struct itimerspec){{0}}, NULL);
+    return true;
+}
+
+static void
+inertial_scroll_start(struct seat *seat, struct terminal *term)
+{
+    xkb_mod_mask_t mods;
+    get_current_modifiers(seat, &mods, NULL, 0, true);
+    if (mods != 0)
+        return;
+
+    double distance = term->scroll.last[0].pos - term->scroll.last[1].pos;
+    if (distance == 0.)
+        return;
+
+    int fd = term->scroll.timer_fd;
+    if (fd < 0) {
+        fd = timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK);
+        if (fd < 0 || !fdm_add(term->fdm, fd, EPOLLIN, &fdm_inertial_scroll, seat)) {
+            LOG_WARN("failed to create inertial scroll timer FD");
+            if (fd >= 0)
+                close(fd);
+            return;
+        }
+        term->scroll.timer_fd = fd;
+    }
+
+    uint32_t time = term->scroll.last[0].time - term->scroll.last[1].time;
+    /*
+     * This may happen when the device has a >1kHz polling rate.
+     *
+     * The current inertial scrolling implementation
+     * don't work very well with such devices,
+     * since we can't precisely determine the initial velocity.
+     * This check is only to prevent a division-by-zero error.
+     */
+    if (unlikely(time == 0))
+        time = 1;
+
+    term->scroll.velocity = distance / time;
+    inertial_scroll_update(fd, term->cell_height, term->scroll.velocity);
+
+    memset(term->scroll.last, 0, sizeof(term->scroll.last));
+}
+
 static void
 wl_pointer_axis(void *data, struct wl_pointer *wl_pointer,
                 uint32_t time, uint32_t axis, wl_fixed_t value)
@@ -3388,7 +3488,17 @@ wl_pointer_axis(void *data, struct wl_pointer *wl_pointer,
     xassert(seat->mouse_focus != NULL);
     xassert(axis < ALEN(seat->mouse.aggregated));
 
-    const struct terminal *term = seat->mouse_focus;
+    struct terminal *term = seat->mouse_focus;
+
+    double scrolled = mouse_scroll_multiplier(term, seat) * wl_fixed_to_double(value);
+    if (seat->mouse.axis_source == WL_POINTER_AXIS_SOURCE_FINGER &&
+            axis == WL_POINTER_AXIS_VERTICAL_SCROLL)
+    {
+        term->scroll.last[1].time = term->scroll.last[0].time;
+        term->scroll.last[1].pos = 0.;
+        term->scroll.last[0].time = time;
+        term->scroll.last[0].pos = scrolled;
+    }
 
     /*
      * Aggregate scrolled amount until we get at least 1.0
@@ -3396,8 +3506,7 @@ wl_pointer_axis(void *data, struct wl_pointer *wl_pointer,
      * Without this, very slow scrolling will never actually scroll
      * anything.
      */
-    seat->mouse.aggregated[axis] +=
-        mouse_scroll_multiplier(term, seat) * wl_fixed_to_double(value);
+    seat->mouse.aggregated[axis] += scrolled;
     if (fabs(seat->mouse.aggregated[axis]) < seat->mouse_focus->cell_height)
         return;
 
@@ -3486,6 +3595,15 @@ static void
 wl_pointer_axis_source(void *data, struct wl_pointer *wl_pointer,
                        uint32_t axis_source)
 {
+    struct seat *seat = data;
+
+    if (touch_is_active(seat))
+        return;
+
+    seat->mouse.axis_source = axis_source;
+
+    xassert(seat->mouse_focus != NULL);
+    inertial_scroll_stop(seat->mouse_focus);
 }
 
 static void
@@ -3496,6 +3614,10 @@ wl_pointer_axis_stop(void *data, struct wl_pointer *wl_pointer,
 
     if (touch_is_active(seat))
         return;
+
+    if (seat->mouse.axis_source == WL_POINTER_AXIS_SOURCE_FINGER &&
+            axis == WL_POINTER_AXIS_VERTICAL_SCROLL)
+        inertial_scroll_start(seat, seat->mouse_focus);
 
     xassert(axis < ALEN(seat->mouse.aggregated));
     seat->mouse.aggregated[axis] = 0.;
@@ -3516,8 +3638,33 @@ const struct wl_pointer_listener pointer_listener = {
 #endif
 };
 
+static void
+pointer_gesture_hold_begin(void *data,
+        struct zwp_pointer_gesture_hold_v1 *gesture_hold, uint32_t serial,
+        uint32_t time, struct wl_surface *surface, uint32_t fingers)
+{
+    struct seat *seat = data;
+
+    struct terminal *term = seat->mouse_focus;
+    xassert(term != NULL);
+
+    inertial_scroll_stop(term);
+}
+
+static void
+pointer_gesture_hold_end(void *data,
+        struct zwp_pointer_gesture_hold_v1 *gesture_hold, uint32_t serial,
+        uint32_t time, int32_t cancelled)
+{
+}
+
+const struct zwp_pointer_gesture_hold_v1_listener pointer_gesture_hold_listener = {
+    .begin = &pointer_gesture_hold_begin,
+    .end = &pointer_gesture_hold_end,
+};
+
 static bool
-touch_to_scroll(struct seat *seat, struct terminal *term,
+touch_to_scroll(struct seat *seat, struct terminal *term, uint32_t time,
                 wl_fixed_t surface_x, wl_fixed_t surface_y)
 {
     bool coord_updated = false;
@@ -3528,6 +3675,10 @@ touch_to_scroll(struct seat *seat, struct terminal *term,
         mouse_scroll(seat, -rows, WL_POINTER_AXIS_VERTICAL_SCROLL);
         seat->mouse.y += rows * term->cell_height;
         coord_updated = true;
+
+        term->scroll.last[1] = term->scroll.last[0];
+        term->scroll.last[0].pos = wl_fixed_to_double(-surface_y);
+        term->scroll.last[0].time = time;
     }
 
     int x = wl_fixed_to_int(surface_x) * term->scale;
@@ -3554,6 +3705,13 @@ wl_touch_down(void *data, struct wl_touch *wl_touch, uint32_t serial,
     struct wl_window *win = wl_surface_get_user_data(surface);
     struct terminal *term = win->term;
 
+    /*
+     * Claim mouse focus when it's safe to do so.
+     * This is necessary for inertial scrolling to work.
+     */
+    if (seat->wl_pointer == NULL || seat->mouse_focus == NULL)
+        seat->mouse_focus = term;
+
     LOG_DBG("touch_down: touch=%p, x=%d, y=%d", (void *)wl_touch,
             wl_fixed_to_int(surface_x), wl_fixed_to_int(surface_y));
 
@@ -3570,6 +3728,11 @@ wl_touch_down(void *data, struct wl_touch *wl_touch, uint32_t serial,
     seat->touch.surface = surface;
     seat->touch.surface_kind = term_surface_kind(term, surface);
     seat->touch.id = id;
+
+    inertial_scroll_stop(term);
+    term->scroll.last[0].pos = wl_fixed_to_double(-surface_y);
+    term->scroll.last[0].time = time;
+    term->scroll.last[1].pos = term->scroll.last[0].pos;
 }
 
 static void
@@ -3601,7 +3764,8 @@ wl_touch_up(void *data, struct wl_touch *wl_touch, uint32_t serial,
                           WL_POINTER_BUTTON_STATE_RELEASED);
         /* fallthrough */
     case TOUCH_STATE_SCROLLING:
-        term->active_surface = TERM_SURF_NONE;
+        inertial_scroll_start(seat, term);
+
         seat->touch.state = TOUCH_STATE_IDLE;
         break;
 
@@ -3637,7 +3801,7 @@ wl_touch_motion(void *data, struct wl_touch *wl_touch, uint32_t time,
     switch (seat->touch.state) {
     case TOUCH_STATE_HELD:
         if (time <= seat->touch.time && term->active_surface == TERM_SURF_GRID) {
-            if (touch_to_scroll(seat, term, surface_x, surface_y))
+            if (touch_to_scroll(seat, term, time, surface_x, surface_y))
                 seat->touch.state = TOUCH_STATE_SCROLLING;
             break;
         } else {
@@ -3650,7 +3814,7 @@ wl_touch_motion(void *data, struct wl_touch *wl_touch, uint32_t time,
         wl_pointer_motion(seat, NULL, time, surface_x, surface_y);
         break;
     case TOUCH_STATE_SCROLLING:
-        touch_to_scroll(seat, term, surface_x, surface_y);
+        touch_to_scroll(seat, term, time, surface_x, surface_y);
         break;
 
     case TOUCH_STATE_INHIBITED:

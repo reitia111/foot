@@ -11,6 +11,7 @@
 /* Wayland protocols */
 #include <color-management-v1.h>
 #include <fractional-scale-v1.h>
+#include <pointer-gestures-unstable-v1.h>
 #include <presentation-time.h>
 #include <primary-selection-unstable-v1.h>
 #include <single-pixel-buffer-v1.h>
@@ -175,6 +176,8 @@ struct seat {
         /* Server-side cursor */
         struct wp_cursor_shape_device_v1 *shape_device;
 
+        struct zwp_pointer_gesture_hold_v1 *gesture_hold;
+
         float scale;
         bool hidden;
         enum cursor_shape shape;
@@ -213,6 +216,7 @@ struct seat {
         /* We used a discrete axis event in the current pointer frame */
         double aggregated[2];
         double aggregated_120[2];
+        uint32_t axis_source;
         bool have_discrete;
     } mouse;
 
@@ -486,6 +490,8 @@ struct wayland {
     struct xdg_toplevel_icon_manager_v1 *toplevel_icon_manager;
 
     struct xdg_system_bell_v1 *system_bell;
+
+    struct zwp_pointer_gestures_v1 *pointer_gestures;
 
     struct {
         struct wp_color_manager_v1 *manager;

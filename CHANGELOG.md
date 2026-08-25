@@ -72,7 +72,15 @@
 
 
 ## Unreleased
+
 ### Added
+
+* Inertial scrolling support for touchpad and touchscreen input
+  ([#1139][1139]).
+
+[1139]: https://codeberg.org/dnkl/foot/issues/1139
+
+
 ### Changed
 
 * Cells with a non-default background colors, but otherwise empty, are

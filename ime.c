@@ -10,6 +10,7 @@
 #define LOG_ENABLE_DBG 0
 #include "log.h"
 #include "char32.h"
+#include "input.h"
 #include "render.h"
 #include "search.h"
 #include "selection.h"
@@ -184,6 +185,8 @@ done(void *data, struct zwp_text_input_v3 *zwp_text_input_v3,
         ime_reset_preedit(seat);
 
         if (term != NULL) {
+            inertial_scroll_stop(term);
+
             if (term->is_searching)
                 render_refresh_search(term);
             else {
@@ -208,6 +211,8 @@ done(void *data, struct zwp_text_input_v3 *zwp_text_input_v3,
         size_t len = strlen(text);
 
         if (term != NULL) {
+            inertial_scroll_stop(term);
+
             if (term->is_searching) {
                 search_add_chars(term, text, len);
                 search_find_next(term, SEARCH_BACKWARD_SAME_POSITION);

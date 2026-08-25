@@ -633,6 +633,17 @@ struct terminal {
         } last;
     } search;
 
+    /* Inertial scrolling */
+    struct {
+        struct {
+            double pos;
+            uint32_t time;
+        } last[2];
+
+        double velocity;
+        int timer_fd;
+    } scroll;
+
     struct wayland *wl;
     struct wl_window *window;
     bool visual_focus;
