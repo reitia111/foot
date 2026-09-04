@@ -602,6 +602,8 @@ test_section_scrollback(void)
     test_uint32(&ctx, &parse_section_scrollback, "lines",
                 &conf.scrollback.lines);
     test_float(&ctx, parse_section_scrollback, "multiplier", &conf.scrollback.multiplier);
+    test_float(&ctx, &parse_section_scrollback, "multiplier-touchpad",
+               &conf.scrollback.multiplier_touchpad);
     test_float(&ctx, &parse_section_scrollback, "deceleration",
                &conf.scrollback.deceleration);
 

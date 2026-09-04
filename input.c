@@ -3370,10 +3370,14 @@ mouse_scroll(struct seat *seat, int amount, enum wl_pointer_axis axis)
 static double
 mouse_scroll_multiplier(const struct terminal *term, const struct seat *seat)
 {
-    return (term->grid == &term->normal ||
+    if (term->grid == &term->normal ||
             (term_mouse_grabbed(term, seat) && term->alt_scrolling))
-        ? term->conf->scrollback.multiplier
-        : 1.0;
+    {
+        if (seat->mouse.axis_source == WL_POINTER_AXIS_SOURCE_FINGER)
+            return term->conf->scrollback.multiplier_touchpad;
+        return term->conf->scrollback.multiplier;
+    }
+    return 1.0;
 }
 
 void

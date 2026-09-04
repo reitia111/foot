@@ -1293,6 +1293,9 @@ parse_section_scrollback(struct context *ctx)
     else if (streq(key, "multiplier"))
         return value_to_float(ctx, &conf->scrollback.multiplier);
 
+    else if (streq(key, "multiplier-touchpad"))
+        return value_to_float(ctx, &conf->scrollback.multiplier_touchpad);
+
     else if (streq(key, "deceleration"))
         return value_to_float(ctx, &conf->scrollback.deceleration);
 
@@ -3578,6 +3581,7 @@ config_load(struct config *conf, const char *conf_path,
                 .text = xc32dup(U""),
             },
             .multiplier = 3.,
+            .multiplier_touchpad = 3.,
             .deceleration = 0.005,
         },
         .colors_dark = {

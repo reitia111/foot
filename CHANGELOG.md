@@ -77,8 +77,11 @@
 
 * Inertial scrolling support for touchpad and touchscreen input
   ([#1139][1139]).
+* `scrollback.multiplier-touchpad` config option, allowing separate
+  multipliers for touchpad and mouse wheel scrolling ([#1855][1855]).
 
 [1139]: https://codeberg.org/dnkl/foot/issues/1139
+[1855]: https://codeberg.org/dnkl/foot/issues/1855
 
 
 ### Changed
