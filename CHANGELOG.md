@@ -106,12 +106,27 @@
   selection direction ([#2483][2483]).
 * Crash in `xdg_output_handle_done()` if called when a terminal is in
   the process of shutting down ([#2487][2487]).
+* Not responding to an OSC-52 query if clipboard source has no data
+  ([#2493][2493]).
+* `spawn-terminal` not using the command line options from the
+  original instance ([#1622][1622]).
+* High CPU usage after an escape sequence forced a refresh of the
+  margins ([#2511][2511]).
+* Crash when processing a kitty notification query with a very long
+  notification ID.
+* Clicking a mouse button breaks `hide-when-typing` ([#2515][2515],
+  [#2520][2502]).
 
 [2432]: https://codeberg.org/dnkl/foot/pulls/2432
 [2467]: https://codeberg.org/dnkl/foot/issues/2467
 [2482]: https://codeberg.org/dnkl/foot/pulls/2482
 [2483]: https://codeberg.org/dnkl/foot/issues/2483
 [2487]: https://codeberg.org/dnkl/foot/issues/2487
+[2493]: https://codeberg.org/dnkl/foot/issues/2493
+[1622]: https://codeberg.org/dnkl/foot/issues/1622
+[2511]: https://codeberg.org/dnkl/foot/issues/2511
+[2515]: https://codeberg.org/dnkl/foot/issues/2515
+[2520]: https://codeberg.org/dnkl/foot/issues/2520
 
 
 ### Security
