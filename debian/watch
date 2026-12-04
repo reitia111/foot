@@ -1,0 +1,5 @@
+Version: 5
+
+Source: https://github.com/reitia111/foot.git
+Matching-Pattern: refs/tags/@ANY_VERSION@
+Mode: git
