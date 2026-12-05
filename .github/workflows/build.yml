@@ -20,6 +20,25 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
 
+      - name: Fetch upstream tags
+        run: |
+          git remote add upstream https://codeberg.org/dnkl/foot.git
+          git fetch upstream --tags
+
+          # The build expects this Debian-style tag. Create it from the
+          # upstream release tag if upstream publishes it without the prefix.
+          if ! git show-ref --verify --quiet refs/tags/upstream/1.28.0; then
+            if git show-ref --verify --quiet refs/tags/1.28.0; then
+              git tag upstream/1.28.0 1.28.0
+            elif git show-ref --verify --quiet refs/tags/v1.28.0; then
+              git tag upstream/1.28.0 v1.28.0
+            else
+              echo "Could not find upstream release tag 1.28.0 or v1.28.0"
+              git tag -l
+              exit 1
+            fi
+          fi
+
       - name: Create output directory
         run: mkdir -p buildd-results
 
@@ -43,8 +62,8 @@ jobs:
               git config --global --add safe.directory /buildd/sources
               echo "=== BEFORE BUILD ==="
               git describe --tags --always || true
-              echo "git tag -l 'feature/*'"
-              git rev-parse feature/next/backport-0.18 || true
+              echo "git tag -l 'feat/*'"
+              git rev-parse feat/inertial-scrolling || true
               echo "=== TOOLCHAIN ==="    
               set -x
               which aarch64-linux-gnu-gcc
