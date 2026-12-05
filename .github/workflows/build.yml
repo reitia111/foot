@@ -54,6 +54,7 @@ jobs:
             -e CIRCLE_SHA1="${{ github.sha }}" \
             -e CIRCLE_TAG="${{ github.ref_type == 'tag' && github.ref_name || '' }}" \
             -e RELENG_HOST_ARCH=arm64 \
+            -e RELENG_FULL_BUILD=true \
             -v "${{ github.workspace }}:/buildd/sources" \
             -v "${{ github.workspace }}/buildd-results:/buildd" \
             quay.io/droidian/build-essential:current-arm64 \
